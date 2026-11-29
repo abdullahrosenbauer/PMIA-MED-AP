@@ -812,8 +812,10 @@ document.addEventListener("change",e=>{const t=e.target;if(t.id==="ckd"||(t.clas
 let INV={items:[],err:"",built:false,ch:null};
 const invNorm=s=>String(s||"").trim().toLowerCase().replace(/\s+/g," ");
 const itTrucks=it=>Array.isArray(it.truck_ids)&&it.truck_ids.length?it.truck_ids:(it.truck_id?[it.truck_id]:[]);
+function invPN(it){if(it.part_no)return it.part_no;const k=invNorm(it.name),ids=itTrucks(it);for(const t of trucks){if(ids.length&&!ids.includes(t.id))continue;const m=plist(t).find(p=>p.ref&&invNorm(p.name)===k);if(m)return String(m.ref)}return""}
+function invFillPN(){if(!isAdmin())return;INV.items.forEach(it=>{if(it.part_no)return;const pn=invPN(it);if(pn){it.part_no=pn;sb.from("inventory").update({part_no:pn}).eq("id",it.id).then(()=>{},()=>{})}})}
 const invLabel=it=>{const L=itTrucks(it).map(id=>String(((trucks.find(t=>t.id===id)||{}).fleetNo)||(id===it.truck_id&&it.truck_label)||"Truck").split(" _ ")[0]);return L.length?(L.length>3?L.slice(0,3).join(", ")+" +"+(L.length-3):L.join(", ")):"General stock"};
-async function invLoad(){try{const {data,error}=await sb.from("inventory").select("*").order("name");if(error)throw error;INV.items=data||[];INV.hasMin=INV.items.length?("min_qty" in INV.items[0]):INV.hasMin!==false;INV.hasMulti=INV.items.length?("truck_ids" in INV.items[0]):INV.hasMulti!==false;INV.err=""}catch(e){INV.err=e.message||String(e)}invRows()}
+async function invLoad(){try{const {data,error}=await sb.from("inventory").select("*").order("name");if(error)throw error;INV.items=data||[];INV.hasMin=INV.items.length?("min_qty" in INV.items[0]):INV.hasMin!==false;INV.hasMulti=INV.items.length?("truck_ids" in INV.items[0]):INV.hasMulti!==false;INV.err="";invFillPN()}catch(e){INV.err=e.message||String(e)}invRows()}
 function invOpen(){if(!isAdmin())return;invBuild();invLoad();
  if(!INV.ch){try{INV.ch=sb.channel("inv").on("postgres_changes",{event:"*",schema:"public",table:"inventory"},()=>invLoad()).subscribe()}catch(e){}}}
 function invBuild(){if(INV.built)return;INV.built=true;INV.flt="all";
@@ -830,8 +832,8 @@ function invRows(){if(!INV.built)return;
  const sel=$("invf"),cur=sel.value||"all";
  sel.innerHTML='<option value="all">All trucks</option>'+[...trucks].sort((a,b)=>nfx(a.fleetNo,b.fleetNo)).map(t=>`<option value="t:${esc(t.id)}">Truck: ${esc(String(t.fleetNo).split(" _ ")[0])}</option>`).join("");
  sel.value=[...sel.options].some(o=>o.value===cur)?cur:"all";
- const inc=invIncoming(),base=INV.items.map(it=>{const os=itTrucks(it).map(id=>inc[id+"|"+invNorm(it.name)]).filter(Boolean);os.forEach(o=>o.used=true);const o=os.length?{needed:os.reduce((a,b)=>a+b.needed,0),ordered:os.reduce((a,b)=>a+b.ordered,0),transit:os.reduce((a,b)=>a+b.transit,0)}:null;return {...it,inc:o}}),
-  virt=Object.values(inc).filter(o=>!o.used).map(o=>({id:"v:"+o.t.id+"|"+invNorm(o.name),name:o.name,part_no:"",truck_id:o.t.id,truck_label:o.t.fleetNo,qty_available:0,virtual:true,inc:o})),all=[...base,...virt];INV.disp=all;
+ const inc=invIncoming(),base=INV.items.map(it=>{const os=itTrucks(it).map(id=>inc[id+"|"+invNorm(it.name)]).filter(Boolean);os.forEach(o=>o.used=true);const o=os.length?{needed:os.reduce((a,b)=>a+b.needed,0),ordered:os.reduce((a,b)=>a+b.ordered,0),transit:os.reduce((a,b)=>a+b.transit,0)}:null;return {...it,part_no:invPN(it),inc:o}}),
+  virt=Object.values(inc).filter(o=>!o.used).map(o=>({id:"v:"+o.t.id+"|"+invNorm(o.name),name:o.name,part_no:o.ref||"",truck_id:o.t.id,truck_label:o.t.fleetNo,qty_available:0,virtual:true,inc:o})),all=[...base,...virt];INV.disp=all;
  const n={out:0,low:0,order:0,gen:0};all.forEach(it=>{const s=invStat(it)[0];if(s==="out")n.out++;if(s==="low")n.low++;if(it.inc)n.order++;if(!itTrucks(it).length)n.gen++});
  const fl=INV.flt||"all",cd=[["all","All items",all.length],["out","Out of stock",n.out],["low","Low",n.low],["order","On order",n.order],["general","General stock",n.gen]];
  $("invcards").innerHTML=cd.map(c=>`<button class="kpi${fl===c[0]?" sel":""}" data-f="${c[0]}"><b>${c[2]}</b><small>${c[1]}</small></button>`).join("");
@@ -849,7 +851,7 @@ function invDetail(id){if(!isAdmin())return;const it=(INV.disp||[]).find(x=>x.id
    sb.from("inventory").delete().eq("id",it.id).then(({error})=>{if(error)alert("Could not delete: "+error.message);else{$("invdlg").close();invLoad()}})}}}
 let MR={tid:null,items:null,err:"",tok:0};
 async function mrInit(t){if(!$("ht")||!$("hparts"))return;const my=MR.tok+1;MR={tid:t.id,items:null,err:"",tok:my};mrShow();
- try{const {data,error}=await sb.from("inventory").select("*").gt("qty_available",0).order("name");if(error)throw error;MR.items=(data||[]).filter(i=>!itTrucks(i).length||itTrucks(i).includes(t.id))}catch(e){if(MR.tok!==my)return;MR.err=e.message||String(e);MR.items=[]}
+ try{const {data,error}=await sb.from("inventory").select("*").gt("qty_available",0).order("name");if(error)throw error;MR.items=(data||[]).filter(i=>!itTrucks(i).length||itTrucks(i).includes(t.id)).map(i=>({...i,part_no:invPN(i)}))}catch(e){if(MR.tok!==my)return;MR.err=e.message||String(e);MR.items=[]}
  if(MR.tok===my)mrShow()}
 function mrShow(){const box=$("hparts"),ht=$("ht");if(!box||!ht)return;
  if(!["PM","CM"].includes(ht.value)){box.style.display="none";return}
@@ -864,7 +866,7 @@ function mrShow(){const box=$("hparts"),ht=$("ht");if(!box||!ht)return;
   +(!own.length&&!gen.length&&!MR.err?'<div class="mu" style="margin:6px 0">No spare part in stock for this truck.</div>':"")
   +'<div class="mu" style="margin-top:6px">Tick the part used and type the quantity. Leave it empty if you used none.</div>'}
 function invIncoming(){const m={};
- trucks.forEach(t=>plist(t).forEach(p=>{if(!["needed","ordered","transit"].includes(p.status))return;const k=t.id+"|"+invNorm(p.name),o=m[k]||(m[k]={t,name:p.name,needed:0,ordered:0,transit:0,used:false});o[p.status]+=Math.max(0,parseInt(p.qty)||0)}));return m}
+ trucks.forEach(t=>plist(t).forEach(p=>{if(!["needed","ordered","transit"].includes(p.status))return;const k=t.id+"|"+invNorm(p.name),o=m[k]||(m[k]={t,name:p.name,ref:"",needed:0,ordered:0,transit:0,used:false});if(!o.ref&&p.ref)o.ref=String(p.ref);o[p.status]+=Math.max(0,parseInt(p.qty)||0)}));return m}
 function invIncTxt(o){if(!o)return'<span class="mu">-</span>';const a=[];if(o.needed)a.push("Needed "+o.needed);if(o.ordered)a.push("Ordered "+o.ordered);if(o.transit)a.push("In transit "+o.transit);return a.length?a.map(x=>'<span class="b pn">'+x+"</span>").join(" "):'<span class="mu">-</span>'}
 function invUnlinked(){const a=[];trucks.forEach(t=>plist(t).forEach(p=>{if(p.status==="arrived"&&!(p.inv&&p.inv.added)&&(parseInt(p.qty)||0)>0)a.push({t,p})}));return a}
 function invSyncBox(){const el=$("invsync");if(!el)return;const l=invUnlinked();
@@ -910,8 +912,8 @@ $("invx").onclick=()=>$("invdlg").close();
 async function invAdj(id,delta,reason,ref){const {error}=await sb.rpc("inv_adjust",{p_id:id,p_delta:delta,p_reason:reason,p_ref:ref||"",p_by:me});if(error)throw error}
 async function invFindOrCreate(t,p){
  const {data,error}=await sb.from("inventory").select("*");if(error)throw error;
- const m=(data||[]).find(x=>itTrucks(x).includes(t.id)&&invNorm(x.name)===invNorm(p.name));if(m)return m.id;
- const {data:c,error:e2}=await sb.from("inventory").insert({name:String(p.name).trim(),truck_id:t.id,truck_label:t.fleetNo,qty_available:0}).select("id").single();if(e2)throw e2;return c.id}
+ const m=(data||[]).find(x=>itTrucks(x).includes(t.id)&&invNorm(x.name)===invNorm(p.name));if(m){if(!m.part_no&&p.ref)await sb.from("inventory").update({part_no:String(p.ref)}).eq("id",m.id);return m.id}
+ const {data:c,error:e2}=await sb.from("inventory").insert({name:String(p.name).trim(),part_no:p.ref?String(p.ref):null,truck_id:t.id,truck_label:t.fleetNo,qty_available:0}).select("id").single();if(e2)throw e2;return c.id}
 async function invOnStatus(t,p,ns){
  let flow=p.inv?{...p.inv}:null,sfx="";const q=Math.max(0,parseInt(p.qty)||0),ref=t.fleetNo+" - "+p.name;
  try{
