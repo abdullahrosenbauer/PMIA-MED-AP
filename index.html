@@ -631,7 +631,7 @@ $("rsGo").onclick=async()=>{if(!isAdmin())return;const f=$("rsFile").files[0];if
    if(!e3)up++;else if(/exist|duplicate/i.test(e3.message||""))sk++;else fail++}
   msg.textContent="Done. Trucks added: "+added+" (already there: "+skipped+"). Photos added: "+up+" (already there: "+sk+")"+(fail?", failed: "+fail:"")+".";
  }catch(e){msg.textContent="Restore failed: "+(e.message||e)}finally{btn.disabled=false}};
-document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.mr){const q=document.querySelector('input[data-mq="'+t.dataset.mr+'"]');if(q)q.disabled=!t.checked}if(t.id==="ht")mrShow();if(t.closest&&t.closest("#ifat")){const bx=t.closest("#ifat"),g=bx.querySelector("#ifgen"),tk=()=>bx.querySelector("input[value]:checked");if(t.id==="ifgen"){if(t.checked)bx.querySelectorAll("input[value]").forEach(x=>x.checked=false);else if(!tk())t.checked=true}else{if(t.checked)g.checked=false;else if(!tk())g.checked=true}const v=[...bx.querySelectorAll("input[value]:checked")].map(x=>x.parentElement.textContent.trim().split(" - ")[0]);t.closest("details").querySelector("summary").textContent=v.length?"Trucks: "+v.join(", "):"General workshop stock (no truck selected)"}if(t.closest&&t.closest("#hwith")){const v=[...document.querySelectorAll("#hwith input:checked")].map(x=>x.value);t.closest("details").querySelector("summary").textContent=v.length?"Worked with: "+v.join(", "):"Worked with (optional)"}});
+document.addEventListener("change",e=>{const t=e.target;if(t.dataset&&t.dataset.mr){const q=document.querySelector('input[data-mq="'+t.dataset.mr+'"]');if(q)q.disabled=!t.checked;const sm=document.getElementById("mrsum");if(sm){const n=document.querySelectorAll("#hparts input[data-mr]:checked").length;sm.textContent=n?"· "+n+" selected":"· tap to choose (optional)"}}if(t.id==="ht")mrShow();if(t.closest&&t.closest("#ifat")){const bx=t.closest("#ifat"),g=bx.querySelector("#ifgen"),tk=()=>bx.querySelector("input[value]:checked");if(t.id==="ifgen"){if(t.checked)bx.querySelectorAll("input[value]").forEach(x=>x.checked=false);else if(!tk())t.checked=true}else{if(t.checked)g.checked=false;else if(!tk())g.checked=true}const v=[...bx.querySelectorAll("input[value]:checked")].map(x=>x.parentElement.textContent.trim().split(" - ")[0]);t.closest("details").querySelector("summary").textContent=v.length?"Trucks: "+v.join(", "):"General workshop stock (no truck selected)"}if(t.closest&&t.closest("#hwith")){const v=[...document.querySelectorAll("#hwith input:checked")].map(x=>x.value);t.closest("details").querySelector("summary").textContent=v.length?"Worked with: "+v.join(", "):"Worked with (optional)"}});
 $("arfW").outerHTML=dateField("arf","");$("artW").outerHTML=dateField("art","");
 document.addEventListener("input",e=>{const el=e.target;if(!(el.matches&&el.matches(".df input[type=text]")))return;
  const m=el.value.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);if(m){el.value=m[3]+"/"+m[2].padStart(2,"0")+"/"+m[1].padStart(2,"0");return}
@@ -854,7 +854,7 @@ function invDetail(id){if(!isAdmin())return;const it=(INV.disp||[]).find(x=>x.id
   else if(a==="del"){if(!confirm("Delete \""+it.name+"\" and its history? This cannot be undone."))return;
    sb.from("inventory").delete().eq("id",it.id).then(({error})=>{if(error)alert("Could not delete: "+error.message);else{$("invdlg").close();invLoad()}})}}}
 let MR={tid:null,items:null,err:"",tok:0};
-async function mrInit(t){if(!$("ht")||!$("hparts"))return;const my=MR.tok+1;MR={tid:t.id,items:null,err:"",tok:my};mrShow();
+async function mrInit(t){if(!$("ht")||!$("hparts"))return;const my=MR.tok+1;MR={tid:t.id,items:null,err:"",tok:my,open:MR.tid===t.id?!!MR.open:false};mrShow();
  try{const {data,error}=await sb.from("inventory").select("*").gt("qty_available",0).order("name");if(error)throw error;MR.items=(data||[]).filter(i=>!itTrucks(i).length||itTrucks(i).includes(t.id)).map(i=>({...i,part_no:invPN(i)}))}catch(e){if(MR.tok!==my)return;MR.err=e.message||String(e);MR.items=[]}
  if(MR.tok===my)mrShow()}
 function mrShow(){const box=$("hparts"),ht=$("ht");if(!box||!ht)return;
@@ -864,11 +864,17 @@ function mrShow(){const box=$("hparts"),ht=$("ht");if(!box||!ht)return;
  if(MR.items===null){box.innerHTML='<b>Did you use any spare parts?</b><div class="mu">Loading stock...</div>';return}
  const mk=it=>{const k=keep[it.id],on=k!==undefined;return `<label class="pwc"><input type="checkbox" data-mr="${esc(it.id)}"${on?" checked":""}><span style="flex:1">${esc(it.name)}${it.part_no?` <span class="mu">${esc(it.part_no)}</span>`:""} <span class="mu">(${esc(it.qty_available)} available)</span></span><input type="number" class="sm" min="1" max="${esc(it.qty_available)}" value="${on?esc(k):1}" data-mq="${esc(it.id)}"${on?"":" disabled"} title="Quantity used"></label>`};
  const own=MR.items.filter(i=>itTrucks(i).length),gen=MR.items.filter(i=>!itTrucks(i).length);
- box.innerHTML='<b>Did you use any spare parts?</b>'+(MR.err?'<div class="mu" style="color:var(--bad)">Could not load the stock: '+esc(MR.err)+'</div>':"")
+ const nSel=Object.keys(keep).length;
+ box.innerHTML='<details id="mrdet"'+(MR.open?" open":"")+'><summary style="cursor:pointer"><b>Did you use any spare parts?</b> <span class="mu" id="mrsum">'+(nSel?"· "+nSel+" selected":"· tap to choose (optional)")+'</span></summary>'
+  +(MR.items.length>8?'<input type="search" id="mrq" placeholder="Search part or part number" style="margin:8px 0">':"")
+  +(MR.err?'<div class="mu" style="color:var(--bad)">Could not load the stock: '+esc(MR.err)+'</div>':"")
+  +'<div style="max-height:340px;overflow:auto">'
   +(own.length?'<div class="mu" style="margin-top:6px">This truck</div>'+own.map(mk).join(""):"")
   +(gen.length?'<div class="mu" style="margin-top:6px">General stock</div>'+gen.map(mk).join(""):"")
   +(!own.length&&!gen.length&&!MR.err?'<div class="mu" style="margin:6px 0">No spare part in stock for this truck.</div>':"")
-  +'<div class="mu" style="margin-top:6px">Tick the part used and type the quantity. Leave it empty if you used none.</div>'}
+  +'</div><div class="mu" style="margin-top:6px">Tick the part used and type the quantity. Leave it closed if you used none.</div></details>'}
+document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="mrdet")MR.open=e.target.open},true);
+document.addEventListener("input",e=>{if(e.target.id!=="mrq")return;const q=invNorm(e.target.value);document.querySelectorAll("#hparts label.pwc").forEach(l=>{l.style.display=!q||invNorm(l.textContent).includes(q)?"":"none"})});
 function invIncoming(){const m={};
  trucks.forEach(t=>plist(t).forEach(p=>{if(!["needed","ordered","transit"].includes(p.status))return;const k=t.id+"|"+invNorm(p.name),o=m[k]||(m[k]={t,name:p.name,ref:"",needed:0,ordered:0,transit:0,used:false});if(!o.ref&&p.ref)o.ref=String(p.ref);o[p.status]+=Math.max(0,parseInt(p.qty)||0)}));return m}
 function invIncTxt(o){if(!o)return'<span class="mu">-</span>';const a=[];if(o.needed)a.push("Needed "+o.needed);if(o.ordered)a.push("Ordered "+o.ordered);if(o.transit)a.push("In transit "+o.transit);return a.length?a.map(x=>'<span class="b pn">'+x+"</span>").join(" "):'<span class="mu">-</span>'}
