@@ -37,6 +37,8 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .sec h3{margin:0 0 10px;font-size:16px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--pr)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.row input,.row select{flex:1;min-width:110px}.row input.sm{flex:0 0 80px;min-width:70px}
 .h{border-left:3px solid var(--pr);padding:3px 10px;margin:8px 0}.h small{color:var(--mu)}
+.arvwrap{margin-bottom:10px}.arvwrap>summary.arvsum{display:block;list-style:none;font-size:14px;font-weight:700;color:#2e9e55;background:rgba(46,158,85,.12);border:1px solid rgba(46,158,85,.45);border-left:4px solid #2e9e55;padding:10px 12px;margin:0 0 10px;cursor:pointer}
+.arvwrap>summary.arvsum::-webkit-details-marker{display:none}.arvwrap>summary.arvsum::before{content:"▸";margin-right:8px}.arvwrap[open]>summary.arvsum::before{content:"▾"}.arvwrap .part{border-left-color:#2e9e55}
 .part{border:1px solid var(--bd);border-left:4px solid var(--dk);padding:10px;margin-bottom:10px}
 .part .hd{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
 .trail{margin-top:8px;font-size:12.5px;color:var(--mu);border-top:1px dashed var(--bd);padding-top:6px}.trail div{padding:1px 0}
@@ -417,13 +419,14 @@ function detail(id){
  const w=canWrite;
  const hist=(t.history||[]).map((h,i)=>({...h,_i:i})).sort((a,b)=>b.date.localeCompare(a.date)).map(h=>`<div class="h"><b>${esc(h.type)}</b> <small>${esc(D(h.date))} · ${esc(h.by||"")}${h.with&&h.with.length?" · with "+esc(h.with.join(", ")):""}</small><div>${esc(h.note)}</div>${h.parts&&h.parts.length?`<div class="mu">Parts used: ${h.parts.map(p=>esc(p.name)+" × "+esc(p.qty)).join(", ")}</div>`:""}${phHTML(h)}${delBtn("history",h._i)}</div>`).join("")||'<div class="mu">No records yet.</div>';
  const comp=(k,l)=>{const c=t[k]||{};return `<div class="sec"><h3>${l}</h3><div class="mu">${c.date?esc(D(c.date))+" — "+esc(c.note||""):"No record"}</div>${w?`<div class="row"><input type="date" id="${k}d" value="${today()}"><input id="${k}n" placeholder="Notes"><button data-act="${k}">Log</button></div>`:""}</div>`};
- const parts=plist(t),op=parts.filter(p=>OPEN.includes(p.status)),cl=parts.filter(p=>!OPEN.includes(p.status));
+ const parts=plist(t),op=parts.filter(p=>OPEN.includes(p.status)&&p.status!=="arrived"),ar=parts.filter(p=>p.status==="arrived"),cl=parts.filter(p=>!OPEN.includes(p.status));
  $("dbody").innerHTML=`
  ${infoSec(t,w)}<div class="sec"><h3>Status &amp; odometer</h3><span class="b ${t.status==="online"?"on":"off"}">${t.status==="online"?"Online":"Offline"}</span> <b>${Number(t.odo||0).toLocaleString()} km</b>
  ${w?`<div class="row"><select id="st"><option value="online">Online</option><option value="offline">Offline</option></select><input type="number" id="od" min="0" placeholder="New odometer (km)"><button class="p" data-act="sto">Update</button></div>`:""}
  <details style="margin-top:8px"><summary>Status history</summary>${statusHTML(t,true)}</details></div>
  <div class="sec"><h3>Spare parts</h3>
- ${op.map(p=>partCard(p,w,t)).join("")||'<div class="mu">No open part requests.</div>'}
+ ${op.map(p=>partCard(p,w,t)).join("")||(ar.length?"":'<div class="mu">No open part requests.</div>')}
+ ${ar.length?`<details id="arvdet" class="arvwrap"${ARV.tid===t.id&&ARV.open?" open":""}><summary class="arvsum">Arrived (${ar.length}) – ready to install</summary>${ar.map(p=>partCard(p,w,t)).join("")}</details>`:""}
  ${cl.length?`<details><summary>Closed (${cl.length}) – installed / cancelled</summary>${cl.map(p=>partCard(p,w,t)).join("")}</details>`:""}
  ${w?`<div class="row" style="border-top:1px solid var(--bd);padding-top:10px"><input id="pnm" placeholder="New part (name / part no.)" style="flex:2"><input id="pq" class="sm" type="number" min="1" value="1"><input id="pno" placeholder="Note (why needed)" style="flex:2"><button class="p" data-act="padd">Request part</button></div>`:""}</div>
  ${pendingSec(t,w)}${batterySec(t,w)}${tireSec(t,w)}
@@ -560,7 +563,7 @@ async function start(){
  canWrite=user?(await user.can("data.write"))!==false:false;
  try{me=user?((await user.me()).name||""):""}catch{}
  {const f=(uname||"").split(/[ .@]/)[0];$("role").textContent="Welcome "+(f?f.charAt(0).toUpperCase()+f.slice(1):"")+"!";$("role").title=isAdmin()?"Admin (full access)":canWrite?"Technician (can edit)":"Management (view only)"}
- $("addBtn").hidden=!isAdmin();$("bkSec").hidden=!isAdmin();document.querySelector('[data-v="inventory"]').hidden=!isAdmin();loadMeta();
+ $("addBtn").hidden=!isAdmin();$("bkSec").hidden=!isAdmin();document.querySelector('[data-v="inventory"]').hidden=false;loadMeta();
  col=db.collection("trucks");
  col.onSnapshot(s=>{trucks=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.fleetNo).localeCompare(String(b.fleetNo),undefined,{numeric:true}));render()},e=>{$("empty").hidden=false;$("empty").textContent="Could not load data ("+e.code+")"});
 }
@@ -820,12 +823,12 @@ function invPN(it){if(it.part_no)return it.part_no;const k=invNorm(it.name),ids=
 function invFillPN(){if(!isAdmin())return;INV.items.forEach(it=>{if(it.part_no)return;const pn=invPN(it);if(pn){it.part_no=pn;sb.from("inventory").update({part_no:pn}).eq("id",it.id).then(()=>{},()=>{})}})}
 const invLabel=it=>{const L=itTrucks(it).map(id=>String(((trucks.find(t=>t.id===id)||{}).fleetNo)||(id===it.truck_id&&it.truck_label)||"Truck").split(" _ ")[0]);return L.length?(L.length>3?L.slice(0,3).join(", ")+" +"+(L.length-3):L.join(", ")):"General stock"};
 async function invLoad(){try{const {data,error}=await sb.from("inventory").select("*").order("name");if(error)throw error;INV.items=data||[];INV.hasMin=INV.items.length?("min_qty" in INV.items[0]):INV.hasMin!==false;INV.hasMulti=INV.items.length?("truck_ids" in INV.items[0]):INV.hasMulti!==false;INV.hasLoc=INV.items.length?("location" in INV.items[0]):INV.hasLoc!==false;INV.err="";invFillPN()}catch(e){INV.err=e.message||String(e)}invRows()}
-function invOpen(){if(!isAdmin())return;invBuild();invLoad();
+function invOpen(){invBuild();invLoad();
  if(!INV.ch){try{INV.ch=sb.channel("inv").on("postgres_changes",{event:"*",schema:"public",table:"inventory"},()=>invLoad()).subscribe()}catch(e){}}}
 function invBuild(){if(INV.built)return;INV.built=true;INV.flt="all";
- $("invBody").innerHTML=`<div id="invcards" class="kpis"></div><div class="sec"><div class="row" style="margin-top:0"><input type="search" id="invq" placeholder="Search part, part no. or truck" style="flex:3"><select id="invf" style="flex:1"></select><button class="p" id="invadd">+ Add item</button></div></div><div id="inverr"></div><div id="invsync"></div>
+ $("invBody").innerHTML=`<div id="invcards" class="kpis"></div><div class="sec"><div class="row" style="margin-top:0"><input type="search" id="invq" placeholder="Search part, part no. or truck" style="flex:3"><select id="invf" style="flex:1"></select><button class="p" id="invadd">+ Add item</button></div></div><div id="inverr"></div><div id="invsync"></div><div id="invloc" class="mu" style="margin:4px 2px"></div>
  <div class="wrap"><table class="cards"><thead><tr><th>Part</th><th>Part number</th><th>Truck</th><th>Location</th><th>Qty</th><th>Status</th></tr></thead><tbody id="invtb"></tbody></table><div class="empty" id="invempty" hidden></div></div>`;
- $("invq").addEventListener("input",invRows);$("invf").addEventListener("input",invRows);$("invadd").onclick=()=>invForm();
+ $("invq").addEventListener("input",invRows);$("invf").addEventListener("input",invRows);$("invadd").hidden=!isAdmin();$("invadd").onclick=()=>{if(isAdmin())invForm()};
  $("invcards").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;INV.flt=b.dataset.f;invRows()});
  $("invtb").addEventListener("click",e=>{const tr=e.target.closest("tr[data-iid]");if(tr)invDetail(tr.dataset.iid)});
  $("invsync").addEventListener("click",e=>{if(e.target.id==="invsyncgo")invSync()})}
@@ -842,17 +845,20 @@ function invRows(){if(!INV.built)return;
  const fl=INV.flt||"all",cd=[["all","All items",all.length],["out","Out of stock",n.out],["low","Low",n.low],["order","On order",n.order],["general","General stock",n.gen]];
  $("invcards").innerHTML=cd.map(c=>`<button class="kpi${fl===c[0]?" sel":""}" data-f="${c[0]}"><b>${c[2]}</b><small>${c[1]}</small></button>`).join("");
  const q=invNorm($("invq").value),f=sel.value,rk={out:0,low:1,order:2,ok:3};
- const rows=all.filter(it=>{const s=invStat(it)[0];return(fl==="all"||(fl==="out"&&s==="out")||(fl==="low"&&s==="low")||(fl==="order"&&it.inc)||(fl==="general"&&!itTrucks(it).length))&&(f==="all"||(f==="general"?!itTrucks(it).length:itTrucks(it).includes(f.slice(2))))&&(!q||invNorm([it.name,it.part_no,it.location,invLabel(it)].join(" ")).includes(q))})
+ const lm=$("invq").value.trim().match(/^([mslw])[\s_-]*(\d+)(?:[\s_-]+(\d+))?$/i),lq=lm?(lm[1]+"-"+lm[2]+(lm[3]?"-"+lm[3]:"")).toUpperCase():"",lre=lq?new RegExp("(^|[^a-z0-9])"+lq+"(?![a-z0-9])","i"):null,locMode=!!(lre&&all.some(it=>lre.test(it.location||"")));
+ const rows=all.filter(it=>{const s=invStat(it)[0];return(fl==="all"||(fl==="out"&&s==="out")||(fl==="low"&&s==="low")||(fl==="order"&&it.inc)||(fl==="general"&&!itTrucks(it).length))&&(f==="all"||(f==="general"?!itTrucks(it).length:itTrucks(it).includes(f.slice(2))))&&(locMode?lre.test(it.location||""):(!q||invNorm([it.name,it.part_no,it.location,invLabel(it)].join(" ")).includes(q)))})
   .sort((a,b)=>invRank(a)-invRank(b)||String(a.name).localeCompare(String(b.name)));
  $("invtb").innerHTML=rows.map(it=>{const s=invStat(it);return `<tr class="r" style="cursor:pointer" data-iid="${esc(it.id)}"><td><b>${esc(it.name)}</b></td><td data-l="Part number">${it.part_no?esc(it.part_no):'<span class="mu">-</span>'}</td><td data-l="Truck"><span class="b ${itTrucks(it).length?"pb":"pn"}">${esc(invLabel(it))}</span></td><td data-l="Location">${it.location?esc(it.location):'<span class="mu">-</span>'}</td><td data-l="Qty"><b style="font-size:18px">${esc(it.qty_available)}</b></td><td data-l="Status">${s[1]?`<span class="b ${s[2]}">${s[1]}</span>`:""}${it.inc?invIncTxt(it.inc):""}</td></tr>`}).join("");
- $("invempty").hidden=rows.length>0;$("invempty").textContent=all.length?"Nothing matches. Try another card or clear the search.":"No inventory items yet.";invSyncBox();
+ $("invempty").hidden=rows.length>0;$("invempty").textContent=all.length?"Nothing matches. Try another card or clear the search.":"No inventory items yet.";invSyncBox();$("invloc").textContent=locMode?"Parts stored at "+lq+": "+rows.length:"";
  $("inverr").innerHTML=INV.err?`<div class="sec" style="border-color:var(--pr)"><b>Could not load the inventory.</b><div class="mu">${esc(INV.err)}</div></div>`:""}
-function invDetail(id){if(!isAdmin())return;const it=(INV.disp||[]).find(x=>x.id===id);if(!it)return;const s=invStat(it);
- invDlg(it.name,`<div class="sec"><div class="mu">${esc(invLabel(it))}${it.part_no?" | Part no. "+esc(it.part_no):""}${it.location?" | Location: "+esc(it.location):""}</div><div style="font-size:34px;font-weight:700;margin:6px 0">${esc(it.qty_available)} <span class="mu" style="font-size:14px;font-weight:400">in stock</span></div><div>${s[1]?`<span class="b ${s[2]}">${s[1]}</span>`:""}${it.inc?invIncTxt(it.inc):""}</div>${+it.min_qty>0?`<div class="mu" style="margin-top:6px">Low-stock level: ${esc(it.min_qty)}</div>`:""}${it.note?`<div class="mu" style="margin-top:6px">${esc(it.note)}</div>`:""}${it.virtual?'<p class="mu">Not in the stock yet. It is added automatically when the part is marked Arrived.</p>':'<div class="row"><button class="p" data-d="adj">Add / remove stock</button><button data-d="hist">History</button><button data-d="edit">Edit</button><button data-d="del" style="color:#d5001c">Delete</button></div>'}</div>`);
- $("invdb").onclick=e=>{const b=e.target.closest("[data-d]");if(!b||!isAdmin())return;const a=b.dataset.d;
+function invDetail(id){const it=(INV.disp||[]).find(x=>x.id===id);if(!it)return;const s=invStat(it);
+ invDlg(it.name,`<div class="sec"><div class="mu">${esc(invLabel(it))}${it.part_no?" | Part no. "+esc(it.part_no):""}${it.location?" | Location: "+esc(it.location):""}</div><div style="font-size:34px;font-weight:700;margin:6px 0">${esc(it.qty_available)} <span class="mu" style="font-size:14px;font-weight:400">in stock</span></div><div>${s[1]?`<span class="b ${s[2]}">${s[1]}</span>`:""}${it.inc?invIncTxt(it.inc):""}</div>${+it.min_qty>0?`<div class="mu" style="margin-top:6px">Low-stock level: ${esc(it.min_qty)}</div>`:""}${it.note?`<div class="mu" style="margin-top:6px">${esc(it.note)}</div>`:""}${it.virtual?'<p class="mu">Not in the stock yet. It is added automatically when the part is marked Arrived.</p>':`${isAdmin()?'<div class="row"><button class="p" data-d="adj">Add / remove stock</button><button data-d="hist">History</button><button data-d="edit">Edit</button><button data-d="del" style="color:#d5001c">Delete</button></div>':'<div class="row"><button data-d="hist">History</button></div>'}`}</div>`);
+ $("invdb").onclick=e=>{const b=e.target.closest("[data-d]");if(!b)return;const a=b.dataset.d;if(a!=="hist"&&!isAdmin())return;
   if(a==="adj")invAdjForm(it);else if(a==="edit")invForm(it);else if(a==="hist")invHist(it);
   else if(a==="del"){if(!confirm("Delete \""+it.name+"\" and its history? This cannot be undone."))return;
    sb.from("inventory").delete().eq("id",it.id).then(({error})=>{if(error)alert("Could not delete: "+error.message);else{$("invdlg").close();invLoad()}})}}}
+let ARV={tid:null,open:false};
+document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="arvdet")ARV={tid:openId,open:e.target.open}},true);
 let MR={tid:null,items:null,err:"",tok:0};
 async function mrInit(t){if(!$("ht")||!$("hparts"))return;const my=MR.tok+1;MR={tid:t.id,items:null,err:"",tok:my,open:MR.tid===t.id?!!MR.open:false};mrShow();
  try{const {data,error}=await sb.from("inventory").select("*").gt("qty_available",0).order("name");if(error)throw error;MR.items=(data||[]).filter(i=>!itTrucks(i).length||itTrucks(i).includes(t.id)).map(i=>({...i,part_no:invPN(i)}))}catch(e){if(MR.tok!==my)return;MR.err=e.message||String(e);MR.items=[]}
@@ -879,7 +885,7 @@ function invIncoming(){const m={};
  trucks.forEach(t=>plist(t).forEach(p=>{if(!["needed","ordered","transit"].includes(p.status))return;const k=t.id+"|"+invNorm(p.name),o=m[k]||(m[k]={t,name:p.name,ref:"",needed:0,ordered:0,transit:0,used:false});if(!o.ref&&p.ref)o.ref=String(p.ref);o[p.status]+=Math.max(0,parseInt(p.qty)||0)}));return m}
 function invIncTxt(o){if(!o)return'<span class="mu">-</span>';const a=[];if(o.needed)a.push("Needed "+o.needed);if(o.ordered)a.push("Ordered "+o.ordered);if(o.transit)a.push("In transit "+o.transit);return a.length?a.map(x=>'<span class="b pn">'+x+"</span>").join(" "):'<span class="mu">-</span>'}
 function invUnlinked(){const a=[];trucks.forEach(t=>plist(t).forEach(p=>{if(p.status==="arrived"&&!(p.inv&&p.inv.added)&&(parseInt(p.qty)||0)>0)a.push({t,p})}));return a}
-function invSyncBox(){const el=$("invsync");if(!el)return;const l=invUnlinked();
+function invSyncBox(){const el=$("invsync");if(!el)return;const l=isAdmin()?invUnlinked():[];
  el.innerHTML=l.length?`<div class="sec" style="border-color:var(--pr)"><b>${l.length} part(s) marked Arrived are not counted in the stock yet</b><div class="mu" style="margin:6px 0">${l.slice(0,12).map(x=>esc(String(x.t.fleetNo).split(" _ ")[0])+": "+esc(x.p.name)+" x "+esc(x.p.qty)).join(" | ")}${l.length>12?" | ...":""}</div><button class="p" id="invsyncgo">Add them to the stock now</button></div>`:""}
 let invSyncing=false;
 async function invSync(){if(!isAdmin()||invSyncing)return;const list=invUnlinked();if(!list.length)return;
