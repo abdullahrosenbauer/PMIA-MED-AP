@@ -93,6 +93,9 @@ details.fold[open]>summary .sum{display:none}
 .df input[type=text]{flex:1;min-width:0}
 .df .dpk{padding:6px 9px;flex:none;line-height:1}
 .df .dnat{position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;min-width:0!important;flex:none!important;padding:0;border:0}
+#hsbtn{position:relative;padding:6px 10px;line-height:1;display:inline-flex;align-items:center}#hsbtn[hidden]{display:none}#hsbtn svg{width:20px;height:20px}
+.hsr{border:1px solid var(--bd);border-left:4px solid var(--pr);padding:10px 12px;margin:8px 0;cursor:pointer;background:var(--card)}.hsr:hover{background:var(--hov)}.hsr>div{margin:2px 0}
+mark{background:#ffe066;color:#000;padding:0 2px;border-radius:2px}#hsdlg .hsd{align-items:center;gap:8px}
 #bell{position:relative;padding:6px 10px;line-height:1;display:inline-flex;align-items:center}
 #bell svg{width:20px;height:20px}
 .bdg{position:absolute;top:-7px;right:-7px;background:var(--pr);color:#fff;border-radius:99px;font-size:11px;font-weight:700;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 4px}
@@ -134,7 +137,7 @@ details.fold[open]>summary .sum{display:none}
 <div class="logo">
 <svg viewBox="0 0 250 34" aria-label="Rosenbauer"><text x="0" y="27" font-family="Arial Black,Arial,Helvetica,sans-serif" font-weight="900" font-size="31" fill="#d5001c" letter-spacing="1">ROSENBAUER</text></svg>
 <div class="t"><b>Fleet Maintenance Live Dashboard</b>Airport Service · Medina Airport · PMIA</div></div>
-<div><span class="role" id="role">Loading…</span> <button id="bell" title="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="bdg" id="bdg" hidden>0</span></button> <button id="thm"></button> <button id="so">Sign out</button> <button id="addBtn" class="p" hidden>+ Add trucks</button></div>
+<div><span class="role" id="role">Loading…</span> <button id="hsbtn" title="Search all records" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button> <button id="bell" title="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="bdg" id="bdg" hidden>0</span></button> <button id="thm"></button> <button id="so">Sign out</button> <button id="addBtn" class="p" hidden>+ Add trucks</button></div>
 </header></div>
 <main>
 <div class="tabs"><button class="tab on" data-v="fleet">Fleet</button><button class="tab" data-v="parts">Parts tracker</button><button class="tab" data-v="reports">Reports</button><button class="tab" data-v="check">Daily check</button><button class="tab" data-v="inventory">Inventory</button></div>
@@ -171,6 +174,7 @@ details.fold[open]>summary .sum{display:none}
 <dialog id="rdlg"><div class="dh noprint"><b>Truck report</b><span><button id="rp" class="p">Print / PDF</button> <button id="rd">Download</button> <button id="rx">Close</button></span></div><div class="db" id="rbody"></div></dialog>
 <dialog id="actdlg"><div class="dh noprint"><b>Activity report</b><span><button id="actp" class="p">Print / PDF</button> <button id="actd">Download</button> <button id="actx">Close</button></span></div><div class="db" id="actbody"></div></dialog>
 <dialog id="ntdlg"><div class="dh"><b>Notifications</b><button id="ntx">Close</button></div><div class="db" id="ntlist"></div></dialog>
+<dialog id="hsdlg"><div class="dh"><b>Search records</b><button id="hsx">Close</button></div><div class="db"><div id="hsform"></div><div id="hsinfo" class="mu" style="margin:8px 2px"></div><div id="hslist"></div></div></dialog>
 <dialog id="invdlg"><div class="dh"><b id="invt"></b><button id="invx">Close</button></div><div class="db" id="invdb"></div></dialog>
 <dialog id="ldlg" style="width:min(900px,96vw)"><div class="dh"><b>Photo</b><span><button id="ldel" hidden style="color:#d5001c;border-color:#d5001c">Delete photo</button> <button id="lx">Close</button></span></div><div class="db" style="text-align:center"><img id="limg" alt="" style="max-width:100%;max-height:75vh"></div></dialog>
 <dialog id="adlg"><div class="dh"><b>Add trucks</b><button id="ax">Close</button></div><div class="db"><div class="sec"><h3>Add one truck</h3><div id="addFields"></div><div class="row"><button class="p" id="addOne">Add truck</button></div></div><div class="sec"><h3>Bulk add (basic)</h3>
@@ -222,7 +226,7 @@ function render(){
  $("pt").innerHTML=pr.map(p=>{const f=(p.log||[])[0]||{},l=last(p);return `<tr class="r" data-id="${esc(p.t.id)}"><td><b>${esc(p.t.fleetNo)}</b></td><td data-l="Part">${esc(p.name)}${p.ref?`<br><span class="mu">Ref: ${esc(p.ref)}</span>`:""}</td><td data-l="Qty">${esc(p.qty)}</td><td data-l="Status">${badge(p.status)}</td><td data-l="Requested">${esc(f.by||"")}<br><span class="mu">${esc(D(kat(f.at).slice(0,10)))}</span></td><td data-l="Last update">${esc(l.by||"")}<br><span class="mu">${esc(D(kat(l.at)))}</span></td></tr>`}).join("");
  $("pempty").hidden=pr.length>0;
  updateBell();if(openId&&$("dlg").open&&!editInfo){const y=$("dlg").scrollTop;detail(openId);$("dlg").scrollTop=y}
- if(view==="inventory"&&INV.built)invRows();
+ if(view==="inventory"&&INV.built)invRows();if($("hsdlg")&&$("hsdlg").open&&HS.built)hsRun();
 }
 function save(t,patch){const {id,...rest}=t;return col.doc(id).set({...rest,...patch}).catch(e=>alert("Save failed: "+(e.message||e.code)))}
 
@@ -563,7 +567,7 @@ async function start(){
  canWrite=user?(await user.can("data.write"))!==false:false;
  try{me=user?((await user.me()).name||""):""}catch{}
  {const f=(uname||"").split(/[ .@]/)[0];$("role").textContent="Welcome "+(f?f.charAt(0).toUpperCase()+f.slice(1):"")+"!";$("role").title=isAdmin()?"Admin (full access)":canWrite?"Technician (can edit)":"Management (view only)"}
- $("addBtn").hidden=!isAdmin();$("bkSec").hidden=!isAdmin();document.querySelector('[data-v="inventory"]').hidden=false;loadMeta();
+ $("addBtn").hidden=!isAdmin();$("hsbtn").hidden=!isAdmin();$("bkSec").hidden=!isAdmin();document.querySelector('[data-v="inventory"]').hidden=false;loadMeta();
  col=db.collection("trucks");
  col.onSnapshot(s=>{trucks=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.fleetNo).localeCompare(String(b.fleetNo),undefined,{numeric:true}));render()},e=>{$("empty").hidden=false;$("empty").textContent="Could not load data ("+e.code+")"});
 }
@@ -857,6 +861,46 @@ function invDetail(id){const it=(INV.disp||[]).find(x=>x.id===id);if(!it)return;
   if(a==="adj")invAdjForm(it);else if(a==="edit")invForm(it);else if(a==="hist")invHist(it);
   else if(a==="del"){if(!confirm("Delete \""+it.name+"\" and its history? This cannot be undone."))return;
    sb.from("inventory").delete().eq("id",it.id).then(({error})=>{if(error)alert("Could not delete: "+error.message);else{$("invdlg").close();invLoad()}})}}}
+const HS={built:false,back:false};
+function hsAll(){const out=[];
+ const add=o=>{o.hay=[o.t.fleetNo,o.typ,o.text,o.extra,o.by].join(" ").toLowerCase();o.hc=o.hay.replace(/[^a-z0-9]/g,"");out.push(o)};
+ trucks.forEach(t=>{
+  (t.history||[]).forEach(h=>{const pt=(h.parts||[]).map(p=>p.name+" × "+p.qty).join(", "),wl=(h.with||[]).join(", ");
+   add({t,k:"m:"+(h.type||""),typ:h.type||"Maintenance",cls:"pb",date:h.date||"",text:h.note||"",extra:[pt?"Parts used: "+pt:"",wl?"Worked with: "+wl:""].filter(Boolean).join(" · "),by:h.by||"",sec:"Maintenance history"})});
+  (t.batteryLog||[]).forEach(b=>add({t,k:"bat",typ:"Battery",cls:"pw",date:b.date||"",text:b.note||"",extra:"Battery replaced",by:b.by||"",sec:"Battery"}));
+  (t.tireLog||[]).forEach(x=>add({t,k:"tire",typ:"Tires",cls:"pw",date:x.date||"",text:x.note||"",extra:(x.scope==="set"?"Whole set":"Axles "+(x.axles||[]).map(n=>"A"+n).join(", "))+" replaced",by:x.by||"",sec:"Tires"}));
+  plist(t).forEach(p=>{const lg=p.log||[],l=lg[lg.length-1]||{},st=ST[p.status]||[p.status,"pn"];
+   add({t,k:"part",typ:"Part: "+st[0],cls:st[1],date:kat(l.at).slice(0,10),text:p.name+" × "+p.qty+(p.ref?" · Ref "+p.ref:""),extra:lg.map(x=>x.note).filter(Boolean).join(" · "),by:l.by||"",sec:"Spare parts"})});
+  pwl(t).forEach(w=>{const lg=w.log||[],l=lg[lg.length-1]||{};
+   add({t,k:"pw",typ:"Pending: "+w.status,cls:"pn",date:kat(l.at).slice(0,10),text:w.title+(w.desc?" — "+w.desc:""),extra:lg.map(x=>x.note).filter(Boolean).join(" · "),by:l.by||"",sec:"Pending works"})});
+ });return out}
+function hsTrucks(){const sel=$("hst"),cur=sel.value;
+ sel.innerHTML='<option value="">All trucks</option>'+[...trucks].sort((a,b)=>String(a.fleetNo).localeCompare(String(b.fleetNo),undefined,{numeric:true})).map(t=>`<option value="${esc(t.id)}">${esc(t.fleetNo)}</option>`).join("");
+ sel.value=[...sel.options].some(o=>o.value===cur)?cur:""}
+function hsBuild(){if(HS.built)return;HS.built=true;
+ $("hsform").innerHTML=`<input type="search" id="hsq" placeholder="Search all trucks: battery, filter, oil, a name..." style="width:100%"><div class="row" style="margin:8px 0 4px"><select id="hst"></select><select id="hsty"><option value="">All records</option><option value="m">Maintenance (all)</option><option value="m:PM">PM</option><option value="m:CM">CM</option><option value="m:Breakdown">Breakdown</option><option value="m:Inspection">Inspection</option><option value="bat">Battery</option><option value="tire">Tires</option><option value="part">Spare parts</option><option value="pw">Pending works</option></select></div><div class="row hsd"><span class="mu">From</span>${dateField("hsa","")}<span class="mu">To</span>${dateField("hsb","")}<button id="hsclr">Clear</button></div>`;
+ ["hsq","hst","hsty","hsa","hsb"].forEach(i=>$(i).addEventListener("input",hsRun));
+ $("hsclr").onclick=()=>{["hsq","hsa","hsb"].forEach(i=>$(i).value="");$("hst").value="";$("hsty").value="";hsRun()};
+ $("hslist").addEventListener("click",hsClick)}
+function hsRun(){if(!HS.built)return;
+ const terms=$("hsq").value.trim().toLowerCase().split(/\s+/).filter(Boolean),tid=$("hst").value,ty=$("hsty").value;
+ const rd=id=>{const v=$(id).value.trim();if(!v)return"";const r=dv(id);return r===null?(v.length>=10?"bad":""):r};
+ const a=rd("hsa"),b=rd("hsb");
+ if(a==="bad"||b==="bad"){$("hsinfo").textContent=DATE_MSG;$("hslist").innerHTML="";return}
+ if(!terms.length&&!tid&&!ty&&!a&&!b){$("hsinfo").textContent="Type a word, or choose a truck, a record type or dates.";$("hslist").innerHTML="";return}
+ const hit=(r,w)=>r.hay.includes(w)||(/[a-z]/.test(w)&&/\d/.test(w)&&r.hc.includes(w.replace(/[^a-z0-9]/g,"")));
+ let rows=hsAll().filter(r=>(!tid||r.t.id===tid)&&(!ty||(ty==="m"?r.k.startsWith("m:"):r.k===ty))&&(!a||(r.date&&r.date>=a))&&(!b||(r.date&&r.date<=b))&&terms.every(w=>hit(r,w)));
+ rows.sort((x,y)=>String(y.date).localeCompare(String(x.date))||String(x.t.fleetNo).localeCompare(String(y.t.fleetNo)));
+ const total=rows.length;rows=rows.slice(0,150);
+ const re=terms.length?new RegExp("("+terms.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")","gi"):null;
+ const hl=s=>re?String(s).split(re).map((p,i)=>i%2?"<mark>"+esc(p)+"</mark>":esc(p)).join(""):esc(s);
+ $("hslist").innerHTML=rows.map(r=>`<div class="hsr" data-id="${esc(r.t.id)}" data-sec="${esc(r.sec)}"><div><b>${hl(r.t.fleetNo)}</b> · ${esc(D(r.date))} · <span class="b ${r.cls}">${hl(r.typ)}</span></div>${r.text?`<div>${hl(r.text)}</div>`:""}${r.extra?`<div class="mu">${hl(r.extra)}</div>`:""}${r.by?`<div class="mu">by ${esc(r.by)}</div>`:""}</div>`).join("");
+ $("hsinfo").textContent=total?total+" result"+(total>1?"s":"")+(total>150?" - showing the newest 150. Narrow the search.":" - tap one to open the truck."):"No records found."}
+function hsClick(e){const c=e.target.closest(".hsr");if(!c)return;HS.back=true;$("hsdlg").close();detail(c.dataset.id);
+ const d=document.querySelector('#dbody details[data-k="'+c.dataset.sec+'"]');if(d){d.open=true;d.scrollIntoView({block:"start"})}}
+$("hsbtn").onclick=()=>{if(!isAdmin())return;hsBuild();hsTrucks();$("hsdlg").showModal();$("hsq").focus();hsRun()};
+$("hsx").onclick=()=>{HS.back=false;$("hsdlg").close()};
+$("dlg").addEventListener("close",()=>{if(HS.back){HS.back=false;if(isAdmin())$("hsdlg").showModal()}});
 let ARV={tid:null,open:false};
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="arvdet")ARV={tid:openId,open:e.target.open}},true);
 let MR={tid:null,items:null,err:"",tok:0};
