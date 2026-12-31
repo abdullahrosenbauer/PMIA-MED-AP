@@ -567,7 +567,7 @@ async function start(){
  canWrite=user?(await user.can("data.write"))!==false:false;
  try{me=user?((await user.me()).name||""):""}catch{}
  {const f=(uname||"").split(/[ .@]/)[0];$("role").textContent="Welcome "+(f?f.charAt(0).toUpperCase()+f.slice(1):"")+"!";$("role").title=isAdmin()?"Admin (full access)":canWrite?"Technician (can edit)":"Management (view only)"}
- $("addBtn").hidden=!isAdmin();$("hsbtn").hidden=!isAdmin();$("bkSec").hidden=!isAdmin();document.querySelector('[data-v="inventory"]').hidden=false;loadMeta();
+ $("addBtn").hidden=!isAdmin();$("hsbtn").hidden=false;$("bkSec").hidden=!isAdmin();document.querySelector('[data-v="inventory"]').hidden=false;loadMeta();
  col=db.collection("trucks");
  col.onSnapshot(s=>{trucks=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.fleetNo).localeCompare(String(b.fleetNo),undefined,{numeric:true}));render()},e=>{$("empty").hidden=false;$("empty").textContent="Could not load data ("+e.code+")"});
 }
@@ -874,22 +874,19 @@ function hsAll(){const out=[];
   pwl(t).forEach(w=>{const lg=w.log||[],l=lg[lg.length-1]||{};
    add({t,k:"pw",typ:"Pending: "+w.status,cls:"pn",date:kat(l.at).slice(0,10),text:w.title+(w.desc?" — "+w.desc:""),extra:lg.map(x=>x.note).filter(Boolean).join(" · "),by:l.by||"",sec:"Pending works"})});
  });return out}
-function hsTrucks(){const sel=$("hst"),cur=sel.value;
- sel.innerHTML='<option value="">All trucks</option>'+[...trucks].sort((a,b)=>String(a.fleetNo).localeCompare(String(b.fleetNo),undefined,{numeric:true})).map(t=>`<option value="${esc(t.id)}">${esc(t.fleetNo)}</option>`).join("");
- sel.value=[...sel.options].some(o=>o.value===cur)?cur:""}
 function hsBuild(){if(HS.built)return;HS.built=true;
- $("hsform").innerHTML=`<input type="search" id="hsq" placeholder="Search all trucks: battery, filter, oil, a name..." style="width:100%"><div class="row" style="margin:8px 0 4px"><select id="hst"></select><select id="hsty"><option value="">All records</option><option value="m">Maintenance (all)</option><option value="m:PM">PM</option><option value="m:CM">CM</option><option value="m:Breakdown">Breakdown</option><option value="m:Inspection">Inspection</option><option value="bat">Battery</option><option value="tire">Tires</option><option value="part">Spare parts</option><option value="pw">Pending works</option></select></div><div class="row hsd"><span class="mu">From</span>${dateField("hsa","")}<span class="mu">To</span>${dateField("hsb","")}<button id="hsclr">Clear</button></div>`;
- ["hsq","hst","hsty","hsa","hsb"].forEach(i=>$(i).addEventListener("input",hsRun));
- $("hsclr").onclick=()=>{["hsq","hsa","hsb"].forEach(i=>$(i).value="");$("hst").value="";$("hsty").value="";hsRun()};
+ $("hsform").innerHTML=`<input type="search" id="hsq" placeholder="Search all trucks: battery, filter, oil, a name..." style="width:100%"><div class="row hsd" style="margin-top:8px"><span class="mu">From</span>${dateField("hsa","")}<span class="mu">To</span>${dateField("hsb","")}<button id="hsclr">Clear</button></div>`;
+ ["hsq","hsa","hsb"].forEach(i=>$(i).addEventListener("input",hsRun));
+ $("hsclr").onclick=()=>{["hsq","hsa","hsb"].forEach(i=>$(i).value="");hsRun()};
  $("hslist").addEventListener("click",hsClick)}
 function hsRun(){if(!HS.built)return;
- const terms=$("hsq").value.trim().toLowerCase().split(/\s+/).filter(Boolean),tid=$("hst").value,ty=$("hsty").value;
+ const terms=$("hsq").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
  const rd=id=>{const v=$(id).value.trim();if(!v)return"";const r=dv(id);return r===null?(v.length>=10?"bad":""):r};
  const a=rd("hsa"),b=rd("hsb");
  if(a==="bad"||b==="bad"){$("hsinfo").textContent=DATE_MSG;$("hslist").innerHTML="";return}
- if(!terms.length&&!tid&&!ty&&!a&&!b){$("hsinfo").textContent="Type a word, or choose a truck, a record type or dates.";$("hslist").innerHTML="";return}
+ if(!terms.length&&!a&&!b){$("hsinfo").textContent="Type a word, or choose dates.";$("hslist").innerHTML="";return}
  const hit=(r,w)=>r.hay.includes(w)||(/[a-z]/.test(w)&&/\d/.test(w)&&r.hc.includes(w.replace(/[^a-z0-9]/g,"")));
- let rows=hsAll().filter(r=>(!tid||r.t.id===tid)&&(!ty||(ty==="m"?r.k.startsWith("m:"):r.k===ty))&&(!a||(r.date&&r.date>=a))&&(!b||(r.date&&r.date<=b))&&terms.every(w=>hit(r,w)));
+ let rows=hsAll().filter(r=>(!a||(r.date&&r.date>=a))&&(!b||(r.date&&r.date<=b))&&terms.every(w=>hit(r,w)));
  rows.sort((x,y)=>String(y.date).localeCompare(String(x.date))||String(x.t.fleetNo).localeCompare(String(y.t.fleetNo)));
  const total=rows.length;rows=rows.slice(0,150);
  const re=terms.length?new RegExp("("+terms.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")","gi"):null;
@@ -898,9 +895,9 @@ function hsRun(){if(!HS.built)return;
  $("hsinfo").textContent=total?total+" result"+(total>1?"s":"")+(total>150?" - showing the newest 150. Narrow the search.":" - tap one to open the truck."):"No records found."}
 function hsClick(e){const c=e.target.closest(".hsr");if(!c)return;HS.back=true;$("hsdlg").close();detail(c.dataset.id);
  const d=document.querySelector('#dbody details[data-k="'+c.dataset.sec+'"]');if(d){d.open=true;d.scrollIntoView({block:"start"})}}
-$("hsbtn").onclick=()=>{if(!isAdmin())return;hsBuild();hsTrucks();$("hsdlg").showModal();$("hsq").focus();hsRun()};
+$("hsbtn").onclick=()=>{hsBuild();$("hsdlg").showModal();$("hsq").focus();hsRun()};
 $("hsx").onclick=()=>{HS.back=false;$("hsdlg").close()};
-$("dlg").addEventListener("close",()=>{if(HS.back){HS.back=false;if(isAdmin())$("hsdlg").showModal()}});
+$("dlg").addEventListener("close",()=>{if(HS.back){HS.back=false;$("hsdlg").showModal()}});
 let ARV={tid:null,open:false};
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="arvdet")ARV={tid:openId,open:e.target.open}},true);
 let MR={tid:null,items:null,err:"",tok:0};
